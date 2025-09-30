@@ -1,0 +1,22 @@
+{
+	"schemaVersion": 1,
+	"id": "llmnpc",
+	"version": "${version}",
+	"name": "LLM NPC Mod",
+	"description": "Adds a command to spawn player-like NPCs",
+	"authors": ["YourName"],
+	"contact": {},
+	"license": "MIT",
+	"environment": "*",
+	"entrypoints": {
+		"main": ["com.example.llmnpc.LLMNPCMod"],
+		"client": ["com.example.llmnpc.client.LLMNPCModClient"]
+	},
+	"mixins": [],
+	"depends": {
+		"fabricloader": ">=0.16.0",
+		"minecraft": "~1.21.1",
+		"java": ">=21",
+		"fabric-api": "*"
+	}
+}
