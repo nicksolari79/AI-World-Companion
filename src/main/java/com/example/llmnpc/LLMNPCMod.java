@@ -1,5 +1,7 @@
 package com.example.llmnpc;
 
+import com.example.llmnpc.command.ClearMemoryCommand;
+import com.example.llmnpc.command.ConversationStatsCommand;
 import com.example.llmnpc.command.SpawnNPCCommand;
 import com.example.llmnpc.entity.PlayerNPCEntity;
 import net.fabricmc.api.ModInitializer;
@@ -30,6 +32,7 @@ public class LLMNPCMod implements ModInitializer {
 
         // Register packets
         com.example.llmnpc.network.NPCSettingsPacket.register();
+        com.example.llmnpc.network.OpenNPCScreenPacket.register();
 
         // Register chat handler for LLM integration
         com.example.llmnpc.chat.ChatHandler.register();
@@ -37,8 +40,17 @@ public class LLMNPCMod implements ModInitializer {
         // Load config
         com.example.llmnpc.config.LLMConfig.getInstance();
 
+        // Load recipe and item data
+        com.example.llmnpc.llm.RecipeManager.loadData();
+
+        // Register server lifecycle events for saving conversations
+        com.example.llmnpc.llm.ServerLifecycleHandler.register();
+
+        // Register commands
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> {
             SpawnNPCCommand.register(dispatcher);
+            ClearMemoryCommand.register(dispatcher);
+            com.example.llmnpc.command.ConversationStatsCommand.register(dispatcher);
         });
 
         System.out.println("LLM NPC Mod initialized!");

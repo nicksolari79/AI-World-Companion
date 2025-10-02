@@ -23,14 +23,10 @@ public class ChatHandler {
                     String npcName = parts[0];
                     String userMessage = parts[1];
 
-                    // Find NPC with matching name
                     PlayerNPCEntity targetNpc = findNPCByName(sender, npcName);
 
                     if (targetNpc != null) {
-                        // Send to LLM and respond
                         handleNPCChat(sender, targetNpc, userMessage);
-                        // Cancel the original message so it doesn't show in chat
-                        // (we'll show our custom format instead)
                     } else {
                         sender.sendMessage(
                                 Text.literal("No NPC named '" + npcName + "' found nearby.")
@@ -39,12 +35,33 @@ public class ChatHandler {
                         );
                     }
                 }
+            } else {
+                // Check for NPCs with "always respond" enabled
+                List<PlayerNPCEntity> nearbyNPCs = sender.getServerWorld()
+                        .getEntitiesByClass(
+                                PlayerNPCEntity.class,
+                                sender.getBoundingBox().expand(32.0),
+                                npc -> npc.isAlwaysRespond()
+                        );
+
+                if (!nearbyNPCs.isEmpty()) {
+                    // Use the closest NPC with always respond enabled
+                    PlayerNPCEntity closestNpc = nearbyNPCs.stream()
+                            .min((npc1, npc2) -> Double.compare(
+                                    npc1.squaredDistanceTo(sender),
+                                    npc2.squaredDistanceTo(sender)
+                            ))
+                            .orElse(null);
+
+                    if (closestNpc != null) {
+                        handleNPCChat(sender, closestNpc, content);
+                    }
+                }
             }
         });
     }
 
     private static PlayerNPCEntity findNPCByName(ServerPlayerEntity player, String name) {
-        // Find NPCs within 32 blocks
         List<PlayerNPCEntity> npcs = player.getServerWorld()
                 .getEntitiesByClass(
                         PlayerNPCEntity.class,
@@ -56,6 +73,20 @@ public class ChatHandler {
     }
 
     private static void handleNPCChat(ServerPlayerEntity player, PlayerNPCEntity npc, String message) {
+        // Check if player is within range (32 blocks)
+        double distanceSq = player.squaredDistanceTo(npc);
+        double maxDistanceSq = 32.0 * 32.0;
+
+        if (distanceSq > maxDistanceSq) {
+            int actualDistance = (int) Math.sqrt(distanceSq);
+            player.sendMessage(
+                    Text.literal(npc.getNpcName() + " is too far away! You are " + actualDistance + " blocks away. (Max: 32 blocks)")
+                            .formatted(Formatting.RED),
+                    false
+            );
+            return;
+        }
+
         // Show the player's message to everyone
         player.getServer().getPlayerManager().broadcast(
                 Text.literal(player.getName().getString() + " → " + npc.getNpcName() + ": ")
@@ -72,16 +103,22 @@ public class ChatHandler {
         );
 
         // Get LLM response asynchronously
-        groqClient.sendMessage(npc.getNpcName(), message, null).thenAccept(response -> {
-            // Schedule response on server thread
+        groqClient.sendMessage(npc, player, message).thenAccept(response -> {
             player.getServer().execute(() -> {
-                // Broadcast NPC's response
-                player.getServer().getPlayerManager().broadcast(
-                        Text.literal(npc.getNpcName() + ": ")
-                                .formatted(Formatting.YELLOW)
-                                .append(Text.literal(response).formatted(Formatting.WHITE)),
-                        false
+                // Parse response for action commands and execute them
+                String displayResponse = com.example.llmnpc.baritone.NPCActionParser.parseAndExecute(
+                        response, npc, player
                 );
+
+                // Broadcast NPC's response (with action tags removed)
+                if (!displayResponse.isEmpty()) {
+                    player.getServer().getPlayerManager().broadcast(
+                            Text.literal(npc.getNpcName() + ": ")
+                                    .formatted(Formatting.YELLOW)
+                                    .append(Text.literal(displayResponse).formatted(Formatting.WHITE)),
+                            false
+                    );
+                }
             });
         }).exceptionally(throwable -> {
             player.getServer().execute(() -> {
